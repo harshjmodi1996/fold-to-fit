@@ -386,7 +386,7 @@ dialog .x{position:absolute;right:18px;top:16px;font-size:22px;background:none;b
         <div class="readout" id="roB"></div>
       </div>
     </div>
-    <p class="cap reveal" style="margin-top:16px">Both widgets compute the paper’s obstacle cost $J_o = W_o\big(1-(\mu^2-1)^2\big)\exp\!\big(1-d^{\star 2}/d_0^2\big)$ for a straight passage, with $d_0 = 0.6$ m and the MorphoCopter arm length $l = 0.228$ m.</p>
+    <p class="cap reveal" style="margin-top:16px">Both widgets compute the paper’s obstacle cost $J_o = W_o\big(1-(\mu^2-1)^2\big)\exp\!\big(1-d^{\star 2}/d_0^2\big)$ for a straight passage, with $d_0 = 0.6$ m and the MorphoCopter arm length $l = 0.228$ m. Colors follow the paper (Crameri grayC): <span style="display:inline-flex;align-items:center;gap:8px;vertical-align:middle">low cost<i style="display:inline-block;width:90px;height:10px;border-radius:3px;background:linear-gradient(90deg,#fff,#000);border:1px solid var(--line2)"></i>high cost</span>, orange lines are the walls.</p>
   </div>
 </section>
 
@@ -637,16 +637,15 @@ function Jo(y, w, useMu){
   const dstar = w/2 - a; const mu = useMu ? 2*a/w : 1;
   return WO * (1 - (mu*mu - 1)**2) * Math.exp(1 - dstar*dstar/(D0*D0));
 }
-// colormap: dark -> ember -> amber
+// colormap: Crameri grayC, as in the paper (white = low cost, black = high cost)
+const GRAYC = [0,14,23,31,38,46,53,60,68,75,81,88,95,101,107,113,119,125,132,138,145,152,160,168,176,184,193,203,213,223,234,245,255];
 function cmap(t){
-  t = Math.max(0, Math.min(1, t));
-  const st = [[0,[13,17,24]],[0.35,[92,32,30]],[0.65,[226,92,58]],[0.85,[255,154,87]],[1,[255,226,160]]];
-  for (let i = 1; i < st.length; i++) if (t <= st[i][0]) { const [t0,c0] = st[i-1], [t1,c1] = st[i], u = (t - t0)/(t1 - t0);
-    return c0.map((c,j) => Math.round(c + (c1[j]-c)*u)); }
-  return st[st.length-1][1];
+  t = Math.max(0, Math.min(1, t)); const u = (1 - t) * (GRAYC.length - 1), i = Math.min(GRAYC.length - 2, Math.floor(u)), f = u - i;
+  const v = Math.round(GRAYC[i] + (GRAYC[i+1] - GRAYC[i]) * f); return [v, v, v];
 }
+const WALL = '#e07b53';
 function setupCanvas(c, asp){ const r = c.getBoundingClientRect(), dpr = Math.min(devicePixelRatio||1, 2);
-  asp = asp || (r.width < 520 ? 0.85 : 0.5);
+  asp = asp || (r.width < 440 ? 0.85 : 0.5);
   c.width = Math.round(r.width*dpr); c.height = Math.round(r.width*asp*dpr); c.style.height = (r.width*asp)+'px';
   const g = c.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); return [g, r.width, r.width*asp]; }
 const FONT = '500 12px "JetBrains Mono", monospace';
@@ -658,7 +657,7 @@ function drawA(){
   $('#wAo').textContent = w.toFixed(2) + ' m';
   g.clearRect(0,0,W,H);
   // top: heat strip of the passage (length 2 m shown), bottom: lateral profile
-  const top = 14, stripH = H*(W < 520 ? 0.42 : 0.46), pad = W < 520 ? 40 : 46;
+  const top = 14, stripH = H*(W < 440 ? 0.42 : 0.46), pad = W < 440 ? 40 : 46;
   const span = w / 0.56;                   // the gap fills 56% of the strip height
   const sy = stripH / span, cy = top + stripH/2;
   const img = g.createImageData(Math.max(1, Math.round((W-2*pad))), Math.round(stripH));
@@ -670,10 +669,10 @@ function drawA(){
   const off = document.createElement('canvas'); off.width = img.width; off.height = img.height; off.getContext('2d').putImageData(img,0,0);
   g.imageSmoothingEnabled = true; g.drawImage(off, pad, top, W-2*pad, stripH);
   // walls
-  g.fillStyle = '#c9c4ba';
+  g.fillStyle = WALL;
   const wy1 = cy - (w/2)*sy, wy2 = cy + (w/2)*sy;
   g.fillRect(pad, wy1-4, W-2*pad, 4); g.fillRect(pad, wy2, W-2*pad, 4);
-  g.setLineDash([5,5]); g.strokeStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.moveTo(pad, cy); g.lineTo(W-pad, cy); g.stroke(); g.setLineDash([]);
+  g.setLineDash([5,5]); g.strokeStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.moveTo(pad, cy); g.lineTo(W-pad, cy); g.stroke(); g.setLineDash([]);
   g.font = FONT; g.fillStyle = '#9aa1ab'; g.textBaseline = 'middle';
   g.fillText('wall', 6, wy1-2); g.fillText('wall', 6, wy2+2); g.fillText('axis', 6, cy);
   // profile
@@ -688,7 +687,7 @@ function drawA(){
   curve(1, useMu ? '#ff8a55' : 'rgba(138,145,156,.65)', useMu ? 2.6 : 1.5);
   g.fillStyle = '#9aa1ab'; g.textBaseline = 'top';
   g.fillText('lateral position across the gap →', px0, pt+ph+8);
-  g.textBaseline = 'alphabetic'; const narrow = W < 520;
+  g.textBaseline = 'alphabetic'; const narrow = W < 440;
   if (!narrow) g.fillText('cost along the cross-section', px0, pt-14);
   g.textAlign = 'right'; g.fillStyle = useMu ? '#ff9a57' : '#8a919c'; g.fillText('with μ', px1, pt-14);
   g.fillStyle = useMu ? '#8a919c' : '#ff9a57'; g.fillText('without μ', px1-70, pt-14); g.textAlign = 'left';
@@ -713,28 +712,28 @@ function drawB(){
   const al = +$('#bA').value * Math.PI/180, ps = +$('#bP').value * Math.PI/180, w = +$('#bW').value;
   $('#bAo').textContent = $('#bA').value + '°'; $('#bPo').textContent = $('#bP').value + '°'; $('#bWo').textContent = w.toFixed(2) + ' m';
   g.clearRect(0,0,W,H);
-  const narrow = W < 520, viewH = narrow ? H*0.56 : H;
+  const narrow = W < 440, viewH = narrow ? H*0.56 : H;
   const viewW = narrow ? W - 20 : W*0.58, s = Math.min(viewW/1.25, (viewH-36)/0.95), cx = viewW/2 + 10, cy = viewH/2;
   // background cost field (with mu) inside the passage
   const hgt = Math.round(viewH), off = document.createElement('canvas'); off.width = 1; off.height = hgt; const og = off.getContext('2d'); const id = og.createImageData(1, hgt);
-  for (let j = 0; j < hgt; j++){ const y = (j - cy)/s; const v = Jo(y, w, 1); const col = isNaN(v) ? [30,34,41] : cmap(v/E*0.85);
+  for (let j = 0; j < hgt; j++){ const y = (j - cy)/s; const v = Jo(y, w, 1); const col = isNaN(v) ? [30,34,41] : cmap(v/E);
     id.data.set([col[0],col[1],col[2],255], j*4); }
   og.putImageData(id,0,0); g.imageSmoothingEnabled = true; g.drawImage(off, 0, 0, viewW+20, hgt);
-  g.fillStyle = '#c9c4ba'; g.fillRect(0, cy - w/2*s - 5, viewW+20, 5); g.fillRect(0, cy + w/2*s, viewW+20, 5);
+  g.fillStyle = WALL; g.fillRect(0, cy - w/2*s - 5, viewW+20, 5); g.fillRect(0, cy + w/2*s, viewW+20, 5);
   // vehicle
   const R = rotors(al, ps), costs = rotorCost(al, ps, w);
-  g.strokeStyle = '#e9e4da'; g.lineWidth = 3;
+  g.strokeStyle = '#2b3039'; g.lineWidth = 3;
   [[0,3],[1,2]].forEach(([a,b]) => { g.beginPath(); g.moveTo(cx + R[a][0]*s, cy - R[a][1]*s); g.lineTo(cx + R[b][0]*s, cy - R[b][1]*s); g.stroke(); });
   g.lineWidth = 1;
-  g.fillStyle = '#1b2029'; g.strokeStyle = '#e9e4da'; g.beginPath(); g.rect(cx-9, cy-9, 18, 18); g.fill(); g.stroke();
+  g.fillStyle = '#2b3039'; g.strokeStyle = '#2b3039'; g.beginPath(); g.rect(cx-9, cy-9, 18, 18); g.fill(); g.stroke();
   // heading arrow
-  g.strokeStyle = 'rgba(255,255,255,.55)'; g.setLineDash([4,4]); g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(ps)*0.33*s, cy - Math.sin(ps)*0.33*s); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = 'rgba(0,0,0,.5)'; g.setLineDash([4,4]); g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(ps)*0.33*s, cy - Math.sin(ps)*0.33*s); g.stroke(); g.setLineDash([]);
   R.forEach(([x,y], k) => {
     const hit = Math.abs(y) + PR >= w/2;
     g.beginPath(); g.arc(cx + x*s, cy - y*s, PR*s, 0, 2*Math.PI);
-    g.fillStyle = hit ? 'rgba(255,93,108,.35)' : 'rgba(255,255,255,.08)'; g.fill();
-    g.strokeStyle = hit ? '#ff5d6c' : '#e9e4da'; g.lineWidth = hit ? 2.4 : 1.4; g.stroke(); g.lineWidth = 1;
-    g.fillStyle = '#e9e4da'; g.font = FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(k+1), cx + x*s, cy - y*s);
+    g.fillStyle = hit ? 'rgba(255,93,108,.45)' : 'rgba(255,255,255,.75)'; g.fill();
+    g.strokeStyle = hit ? '#e5343f' : '#2b3039'; g.lineWidth = hit ? 2.4 : 1.4; g.stroke(); g.lineWidth = 1;
+    g.fillStyle = '#2b3039'; g.font = FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(k+1), cx + x*s, cy - y*s);
   });
   g.textAlign = 'left';
   // right panel: total rotor cost vs fold angle at current yaw
