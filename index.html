@@ -210,10 +210,10 @@ tr.hl td{background:rgba(255,107,74,.05)}
 
 /* hardware */
 .hwrow{display:grid;grid-template-columns:1fr 1.45fr;gap:26px;align-items:center;margin-bottom:46px}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.pair .frame{aspect-ratio:9/16}
-.pair .frame.cm{background:#fff}
-.pair .frame.cm video{object-fit:contain}
+.pair .frame{aspect-ratio:1092/960;background:var(--bg)}
+.pair .frame video{object-fit:contain}
+.tag.half{left:calc(50% + 14px)}
+@media (max-width:640px){.pair .tag{font-size:10.5px;padding:5px 8px;left:8px;top:8px}.pair .tag.half{left:calc(50% + 8px)}}
 .hwtext .res{display:flex;gap:28px;margin:18px 0 8px;flex-wrap:wrap}
 .hwtext .res div{display:flex;flex-direction:column}
 .hwtext .res b{font:600 40px/1 var(--head);letter-spacing:-.03em}
@@ -493,8 +493,8 @@ dialog .x{position:absolute;right:18px;top:16px;font-size:22px;background:none;b
         <p class="small muted">The one failed split trial followed a prolonged loss of the Vicon pose. Every monolithic trial clipped a box corner with a rotor, the failure mode predicted by the clearance budget.</p>
       </div>
       <div class="pair reveal">
-        <div class="frame"><video class="auto" muted loop playsinline preload="none" data-src="assets/clips/hw1.mp4"></video><div class="tag">Overhead · 1×</div></div>
-        <div class="frame cm"><video class="auto" muted loop playsinline preload="none" data-src="assets/clips/costmap1.mp4"></video><div class="tag">Planner’s cost map</div></div>
+        <div class="frame"><video class="auto" muted loop playsinline preload="none" data-src="assets/clips/hw1_sync.mp4"></video>
+          <div class="tag">Overhead · 1×</div><div class="tag half">Planner’s cost map · in sync</div></div>
       </div>
     </div>
 
@@ -506,8 +506,8 @@ dialog .x{position:absolute;right:18px;top:16px;font-size:22px;background:none;b
         <div class="res"><div><b class="g" style="font-style:normal">5/5</b><span>Split MPC reached the goal without contact</span></div></div>
       </div>
       <div class="pair reveal">
-        <div class="frame"><video class="auto" muted loop playsinline preload="none" data-src="assets/clips/hw2.mp4"></video><div class="tag">Overhead · 1×</div></div>
-        <div class="frame cm"><video class="auto" muted loop playsinline preload="none" data-src="assets/clips/costmap2.mp4"></video><div class="tag">Planner’s cost map</div></div>
+        <div class="frame"><video class="auto" muted loop playsinline preload="none" data-src="assets/clips/hw2_sync.mp4"></video>
+          <div class="tag">Overhead · 1×</div><div class="tag half">Planner’s cost map · in sync</div></div>
       </div>
     </div>
     <div class="figure reveal"><a href="assets/img/hardware_plots.jpg" target="_blank" rel="noopener"><img src="assets/img/hardware_plots.jpg" alt="Hardware experiments: paths, snapshots, and yaw and fold angle plots" loading="lazy"></a></div>
@@ -564,7 +564,7 @@ dialog .x{position:absolute;right:18px;top:16px;font-size:22px;background:none;b
   <button class="x" type="button" aria-label="Close" onclick="this.closest('dialog').close()">×</button>
   <div class="label" style="margin-bottom:10px"><b>Abstract</b></div>
   <h3 id="absH">Fold to Fit</h3>
-  <p>Morphing quadrotors can fold to pass through gaps narrower than their unfolded width. This requires planning trajectory, orientation, and morphology together from onboard sensing. Planners that evaluate the obstacle cost at the center of mass give the yaw and the fold angle no obstacle information, so rotors clip gap edges, and a single nonlinear model predictive control (MPC) problem consumes most of the sampling period. We show that, because the obstacle cost depends only on position, the planning problem largely separates into a position problem and a yaw/fold problem, solved in sequence by a split MPC. A point-mass position MPC plans the path with a shaped cost that keeps feasible narrow passages open, and a yaw/fold MPC evaluates the same cost at the four rotors, so the optimizer rotates and folds the body to fit each passage. We also prove that the shaped cost and its gradient vanish on the generalized Voronoi diagram of the obstacles. In simulation, the split MPC succeeds in 68 of 70 trials against 49 of 70 with a monolithic MPC planner, and solves each step in 23–39 ms against 50–85 ms. Multiple hardware experiments validate the methodology.</p>
+  <p>Morphing quadrotors can fold to pass through gaps narrower than their unfolded width. This requires planning trajectory, orientation, and morphology together from onboard sensing. Planners that evaluate the obstacle cost at the center of mass give the yaw and the fold angle no obstacle information, so rotors clip gap edges, and a single nonlinear model predictive control (MPC) problem consumes most of the sampling period. This paper shows that this planning problem has a hierarchical structure and exploits it with split MPC. A point-mass position MPC plans the path with a shaped cost that keeps feasible narrow passages open, and a yaw/fold MPC evaluates the same cost at the four rotors, so the optimizer rotates and folds the body to fit each passage. We also formally prove that the shaped cost vanishes on the generalized Voronoi diagram of the obstacles with a zero gradient. In simulation, the split MPC succeeds in 68 of 70 trials against 49 of 70 with a monolithic MPC planner. The combined solve time of 23-39~ms is achieved with split MPC against 50-85~ms with monolithic MPC. Multiple hardware experiments validate the methodology in the real world.</p>
 </dialog>
 
 <script>
