@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fold to Fit · Geometry-Aware Hierarchical MPC for Morphing Quadrotors</title>
+<meta name="description" content="Fold to Fit: a split model predictive controller that plans the path, yaw, and fold angle of a morphing quadrotor through narrow gaps from onboard LiDAR.">
+<meta name="theme-color" content="#06080c">
+<meta property="og:title" content="Fold to Fit: Geometry-Aware Hierarchical MPC for Morphing Quadrotors">
+<meta property="og:description" content="A split MPC that turns and folds a morphing quadrotor to fit each gap. 68/70 vs 49/70 in simulation, 2.4x faster solve, real-world hardware tests.">
+<meta property="og:image" content="assets/video/poster.jpg">
+<link rel="stylesheet" href="assets/vendor/fonts.css">
+<link rel="stylesheet" href="assets/vendor/katex/katex.min.css">
+<script defer src="assets/vendor/katex/katex.min.js"></script>
+<script defer src="assets/vendor/katex/contrib/auto-render.min.js"></script>
+<style>
+:root{
+  --bg:#06080c; --bg2:#0a0d12; --panel:#0e1218; --panel2:#121821;
+  --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.14);
+  --text:#ece8df; --muted:#9aa1ab; --dim:#6b727d;
+  --split:#ff6b4a; --split2:#ffb35c; --mono:#8a919c; --apf:#4b515b;
+  --ok:#5fd39a; --bad:#ff5d6c;
+  --grad:linear-gradient(92deg,#ff6b4a 0%,#ff9a57 45%,#ffc66b 100%);
+  --maxw:1180px; --r:18px;
+  --sans:"Inter",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  --head:"Inter Tight","Inter",system-ui,sans-serif;
+  --mono-f:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:inherit}
+img,video,canvas{display:block;max-width:100%}
+.wrap{max-width:var(--maxw);margin:0 auto;padding:0 24px}
+em.g,.g{font-style:italic;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* ------------ top bar ------------ */
+header.bar{position:fixed;inset:0 0 auto 0;z-index:50;height:60px;display:flex;align-items:center;gap:24px;padding:0 24px;
+  background:rgba(6,8,12,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid transparent;transition:border-color .3s}
+header.bar.scrolled{border-bottom-color:var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font:600 17px var(--head);text-decoration:none;letter-spacing:-.01em;white-space:nowrap}
+.brand i{width:16px;height:16px;position:relative;display:inline-block}
+.brand i::before,.brand i::after{content:"";position:absolute;inset:0;border-radius:3px;background:var(--grad)}
+.brand i::after{inset:4px;background:var(--bg);border-radius:2px}
+nav.sec{margin-left:auto;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+nav.sec::-webkit-scrollbar{display:none}
+nav.sec a{font:500 14px var(--sans);color:var(--muted);text-decoration:none;padding:7px 13px;border-radius:999px;white-space:nowrap;transition:.2s}
+nav.sec a:hover{color:var(--text)}
+nav.sec a.on{color:var(--text);background:rgba(255,255,255,.07)}
+.progress{position:absolute;left:0;bottom:-1px;height:2px;width:0;background:var(--grad)}
+
+/* ------------ hero ------------ */
+.hero{position:relative;min-height:100vh;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;padding-top:80px}
+.hero .bgimg{position:absolute;inset:-4% -2%;background:url(assets/img/hero_mosaic.jpg) center/cover;filter:saturate(.75) brightness(.55);transform:scale(1.04);animation:drift 40s ease-in-out infinite alternate}
+@keyframes drift{to{transform:scale(1.1) translate(-1.5%,-1%)}}
+.hero::after{content:"";position:absolute;inset:0;background:
+  radial-gradient(1200px 600px at 15% 80%,rgba(6,8,12,.55),transparent 70%),
+  linear-gradient(180deg,rgba(6,8,12,.55) 0%,rgba(6,8,12,.35) 30%,rgba(6,8,12,.86) 72%,var(--bg) 100%)}
+.hero .inner{position:relative;z-index:2;padding-bottom:40px}
+.kick{display:flex;align-items:center;gap:12px;font:500 12px var(--mono-f);letter-spacing:.28em;color:var(--muted);text-transform:uppercase}
+.dots{display:flex;gap:4px}.dots b{width:7px;height:7px;border-radius:2px;display:block}
+h1{font:700 clamp(56px,10vw,132px)/.95 var(--head);letter-spacing:-.045em;margin:18px 0 18px}
+h1 em{font-style:italic;padding-right:.06em}
+.sub{font:500 clamp(19px,2.1vw,26px)/1.35 var(--head);letter-spacing:-.01em;color:#d9d4ca;max-width:780px;margin:0 0 26px}
+.authors{display:flex;flex-wrap:wrap;gap:6px 0;font-size:17px;margin:0 0 6px}
+.authors span:not(:last-child)::after{content:"·";margin:0 12px;color:var(--dim)}
+.aff{font:500 12px var(--mono-f);letter-spacing:.22em;color:var(--muted);text-transform:uppercase;margin:0 0 6px}
+.venue{font-size:14px;color:var(--muted);margin:0 0 28px}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+.btn{display:inline-flex;align-items:center;gap:9px;height:46px;padding:0 20px;border-radius:999px;border:1px solid var(--line2);background:rgba(10,13,18,.6);
+  color:var(--text);font:500 15px var(--sans);text-decoration:none;cursor:pointer;transition:.2s;backdrop-filter:blur(6px)}
+.btn:hover{border-color:rgba(255,255,255,.35);background:rgba(255,255,255,.06)}
+.btn.primary{background:#efe9de;color:#0b0d11;border-color:#efe9de}
+.btn.primary:hover{background:#fff}
+.btn.soon{opacity:.55;cursor:default}
+.btn svg{width:15px;height:15px;flex:none}
+.stats{position:relative;z-index:2;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line)}
+.stat{padding:26px 24px 30px;border-right:1px solid var(--line)}
+.stat:first-child{padding-left:0}
+.stat:last-child{border-right:0}
+.stat .n{font:600 clamp(34px,4.2vw,52px)/1 var(--head);letter-spacing:-.03em;display:flex;align-items:baseline;gap:8px}
+.stat .n small{font:500 13px var(--mono-f);color:var(--muted);letter-spacing:.06em}
+.stat .n .vs{font-size:.5em;color:var(--dim);font-weight:500}
+.stat p{margin:10px 0 0;font-size:15px;color:#d6d1c7;line-height:1.4}
+.stat p span{color:var(--muted)}
+
+/* ------------ sections ------------ */
+section.s{padding:120px 0 40px}
+.label{display:flex;align-items:center;gap:14px;font:500 12px var(--mono-f);letter-spacing:.24em;color:var(--muted);text-transform:uppercase;margin-bottom:18px}
+.label b{color:var(--text);font-weight:500;letter-spacing:.08em}
+.label i{width:44px;height:1px;background:var(--line2)}
+h2{font:700 clamp(34px,4.6vw,58px)/1.04 var(--head);letter-spacing:-.035em;margin:0 0 18px;max-width:900px}
+h2 em{font-style:italic;padding-right:.05em}
+.lead{font-size:18px;color:#cdc8be;max-width:760px;margin:0 0 40px}
+h3{font:600 22px/1.25 var(--head);letter-spacing:-.015em;margin:0 0 8px}
+h4{font:600 17px/1.3 var(--head);margin:0 0 6px}
+.muted{color:var(--muted)}
+.small{font-size:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:26px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.reveal{opacity:0;transform:translateY(26px);transition:opacity .8s ease,transform .8s ease}
+.reveal.in{opacity:1;transform:none}
+
+/* media frames */
+.frame{position:relative;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#000}
+.frame video,.frame img{width:100%;height:100%;object-fit:cover}
+.tag{position:absolute;left:14px;top:14px;display:flex;align-items:center;gap:8px;padding:6px 11px;border-radius:999px;background:rgba(6,8,12,.72);backdrop-filter:blur(6px);font:500 12px var(--mono-f);letter-spacing:.04em;border:1px solid var(--line2)}
+.tag .d{width:8px;height:8px;border-radius:50%}
+.tag.r{left:auto;right:14px}
+.tag.b{top:auto;bottom:14px}
+.cap{font-size:14px;color:var(--muted);margin:12px 2px 0}
+
+/* video section */
+.player{border-radius:22px;overflow:hidden;border:1px solid var(--line);background:#000;aspect-ratio:16/9}
+.player video{width:100%;height:100%}
+.chapters{display:grid;grid-template-columns:1fr 1fr;gap:0 28px;margin-top:22px}
+.chapters button{all:unset;cursor:pointer;display:flex;gap:18px;align-items:baseline;padding:13px 6px;border-top:1px solid var(--line);color:#cfcac0;font-size:15px;transition:.2s}
+.chapters button:hover,.chapters button.on{color:var(--text)}
+.chapters button.on{background:linear-gradient(90deg,rgba(255,107,74,.08),transparent)}
+.chapters time{font:500 12px var(--mono-f);color:var(--dim);min-width:38px}
+.chapters button.on time{color:var(--split2)}
+
+/* problem */
+.prob{display:grid;grid-template-columns:1.35fr 1fr;gap:28px;align-items:stretch}
+.prob .frame{aspect-ratio:960/592}
+.facts{display:flex;flex-direction:column;gap:14px}
+.fact{padding:20px 22px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}
+.fact .k{font:600 34px/1 var(--head);letter-spacing:-.03em}
+.fact p{margin:8px 0 0;color:var(--muted);font-size:15px;line-height:1.45}
+.seg{display:inline-flex;padding:4px;border:1px solid var(--line2);border-radius:999px;background:rgba(255,255,255,.02);gap:2px}
+.seg button{all:unset;cursor:pointer;padding:7px 14px;border-radius:999px;font:500 13px var(--sans);color:var(--muted);transition:.2s}
+.seg button.on{background:#efe9de;color:#0b0d11}
+
+/* widgets */
+.widget{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:24px;display:grid;gap:18px}
+.wtop{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.wtitle{font:500 12px var(--mono-f);letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.ctrls{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px 22px}
+.ctrl label{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:6px}
+.ctrl label output{font:500 13px var(--mono-f);color:var(--text)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:4px;background:rgba(255,255,255,.12);outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#efe9de;border:3px solid #ff8a55;cursor:pointer}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#efe9de;border:3px solid #ff8a55;cursor:pointer}
+canvas.w{width:100%;border-radius:14px;background:#090c11;border:1px solid var(--line)}
+.readout{display:flex;flex-wrap:wrap;gap:10px 26px;font-size:14px;color:var(--muted)}
+.readout b{font:500 15px var(--mono-f);color:var(--text)}
+.note{font-size:14px;color:#c9c3b8;background:rgba(255,154,87,.07);border:1px solid rgba(255,154,87,.22);border-radius:12px;padding:12px 14px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:7px}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+
+/* method */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:22px}
+.step{position:relative;padding:26px;border-radius:var(--r);border:1px solid var(--line);background:var(--panel)}
+.step .no{font:500 12px var(--mono-f);color:var(--split2);letter-spacing:.14em}
+.step h3{margin-top:10px}
+.step p{color:#c8c3b9;font-size:15px;margin:0 0 12px}
+.step .eq{overflow-x:auto;padding:12px 0 4px;border-top:1px dashed var(--line2);font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips span{font:500 11.5px var(--mono-f);padding:4px 9px;border-radius:999px;border:1px solid var(--line2);color:var(--muted)}
+.figure{border-radius:var(--r);overflow:hidden;background:#fff;border:1px solid var(--line)}
+.figure img{width:100%}
+
+/* analysis */
+.props{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.prop{padding:24px;border-radius:var(--r);border:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;gap:10px;transition:border-color .25s,transform .25s}
+.prop:hover{border-color:rgba(255,154,87,.35);transform:translateY(-2px)}
+.prop .pn{font:500 12px var(--mono-f);letter-spacing:.14em;color:var(--split2);text-transform:uppercase}
+.prop p{margin:0;color:#c8c3b9;font-size:15px}
+.prop .eq{margin-top:auto;padding-top:12px;border-top:1px dashed var(--line2);overflow-x:auto;font-size:14.5px}
+.prop .why{font-size:13.5px;color:var(--muted)}
+
+/* simulation */
+.versus{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.versus .frame{aspect-ratio:960/594}
+.bigres{display:grid;grid-template-columns:1.1fr 1fr;gap:20px;margin-top:20px}
+.bars{display:flex;flex-direction:column;gap:14px;margin-top:8px}
+.bar{display:grid;grid-template-columns:110px 1fr 64px;align-items:center;gap:12px;font-size:14px}
+.bar .t{height:30px;border-radius:8px;background:rgba(255,255,255,.04);overflow:hidden;position:relative}
+.bar .f{position:absolute;inset:0 auto 0 0;width:0;border-radius:8px;transition:width 1s cubic-bezier(.2,.8,.2,1)}
+.bar .v{font:500 14px var(--mono-f);text-align:right}
+.bar .nm{color:#d6d1c7}
+.f.split{background:var(--grad)} .f.mono{background:var(--mono)} .f.apf{background:var(--apf)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 6px}
+.tabs button{all:unset;cursor:pointer;font:500 13px var(--sans);padding:7px 13px;border-radius:999px;border:1px solid var(--line2);color:var(--muted);transition:.2s}
+.tabs button.on{background:#efe9de;color:#0b0d11;border-color:#efe9de}
+.scen-desc{min-height:44px;font-size:14px;color:var(--muted);margin:10px 0 4px}
+.timechart{display:flex;flex-direction:column;gap:9px;margin-top:10px}
+.trow{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center;font-size:13px}
+.trow .nm{color:#cfcac0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tbars{position:relative;height:26px;border-radius:6px;background:rgba(255,255,255,.03)}
+.tbars .tb{position:absolute;left:0;height:7px;border-radius:4px;transition:width 1s cubic-bezier(.2,.8,.2,1);width:0}
+.tbars .tb.s{top:2px;background:var(--grad)} .tbars .tb.m{top:10px;background:var(--mono)} .tbars .tb.a{top:18px;background:var(--apf)}
+.tbars .lim{position:absolute;top:-4px;bottom:-4px;border-left:1px dashed rgba(255,255,255,.3)}
+.axis{display:grid;grid-template-columns:150px 1fr;gap:12px;font:500 11px var(--mono-f);color:var(--dim)}
+.axis div{display:flex;justify-content:space-between}
+details.tbl{margin-top:22px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}
+details.tbl summary{cursor:pointer;list-style:none;padding:16px 22px;font:500 14px var(--sans);color:var(--muted)}
+details.tbl summary::-webkit-details-marker{display:none}
+details.tbl summary::before{content:"+ ";color:var(--split2)}
+details.tbl[open] summary::before{content:"– "}
+.tscroll{overflow-x:auto;padding:0 22px 22px}
+table{border-collapse:collapse;width:100%;font-size:13px;min-width:860px}
+th,td{padding:9px 10px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font:500 11.5px var(--mono-f);letter-spacing:.04em;color:var(--muted);font-weight:500}
+td:first-child,th:first-child{text-align:left}
+td.sp{color:#ffb38a;font-weight:600}
+tr.hl td{background:rgba(255,107,74,.05)}
+
+/* hardware */
+.hwrow{display:grid;grid-template-columns:1fr 1.45fr;gap:26px;align-items:center;margin-bottom:46px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pair .frame{aspect-ratio:9/16}
+.pair .frame.cm{background:#fff}
+.pair .frame.cm video{object-fit:contain}
+.hwtext .res{display:flex;gap:28px;margin:18px 0 8px;flex-wrap:wrap}
+.hwtext .res div{display:flex;flex-direction:column}
+.hwtext .res b{font:600 40px/1 var(--head);letter-spacing:-.03em}
+.hwtext .res span{font-size:13px;color:var(--muted);margin-top:6px}
+.badge{display:inline-flex;align-items:center;gap:8px;font:500 12px var(--mono-f);letter-spacing:.14em;text-transform:uppercase;color:var(--split2);margin-bottom:10px}
+.setup{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin:6px 0 46px}
+.setup div{padding:18px 20px;border-right:1px solid var(--line);background:var(--panel)}
+.setup div:last-child{border-right:0}
+.setup b{display:block;font:600 20px var(--head);letter-spacing:-.01em}
+.setup span{font-size:13px;color:var(--muted)}
+
+/* closing */
+.concl{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:30px}
+.concl div{padding:26px 22px;border-right:1px solid var(--line)}
+.concl div:last-child{border-right:0}
+.concl b{display:block;font:600 40px/1 var(--head);letter-spacing:-.03em}
+.concl span{display:block;margin-top:10px;color:var(--muted);font-size:14px}
+pre.bib{position:relative;margin:0;padding:22px 24px;border-radius:var(--r);border:1px solid var(--line);background:#0b0e13;font:13.5px/1.6 var(--mono-f);color:#d8d3c9;overflow-x:auto}
+.copy{position:absolute;top:12px;right:12px;font:500 12px var(--mono-f);padding:6px 12px;border-radius:999px;border:1px solid var(--line2);background:var(--panel2);color:var(--muted);cursor:pointer}
+.copy:hover{color:var(--text)}
+.related{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.related a{display:block;text-decoration:none;padding:22px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);transition:.2s}
+.related a:hover{border-color:rgba(255,154,87,.4)}
+.related .v{font:500 12px var(--mono-f);letter-spacing:.12em;color:var(--split2);text-transform:uppercase}
+.related h4{margin-top:8px}
+.related p{margin:0;font-size:14px;color:var(--muted)}
+footer{margin-top:120px;border-top:1px solid var(--line);padding:36px 0 50px;color:var(--muted);font-size:14px}
+footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
+footer a{text-decoration:none}
+
+/* abstract dialog */
+dialog{max-width:760px;width:calc(100% - 32px);border:1px solid var(--line2);border-radius:22px;background:#0d1016;color:var(--text);padding:34px 34px 28px}
+dialog::backdrop{background:rgba(0,0,0,.65);backdrop-filter:blur(4px)}
+dialog h3{font-size:26px}
+dialog p{color:#d3cec4;font-size:16px;line-height:1.7}
+dialog .x{position:absolute;right:18px;top:16px;font-size:22px;background:none;border:0;color:var(--muted);cursor:pointer}
+
+@media (max-width:980px){
+  .stats{grid-template-columns:1fr 1fr}.stat:nth-child(2){border-right:0}.stat:nth-child(-n+2){border-bottom:1px solid var(--line)}
+  .prob,.grid2,.versus,.bigres,.hwrow,.related{grid-template-columns:1fr}
+  .steps,.props,.grid3{grid-template-columns:1fr 1fr}
+  .setup{grid-template-columns:1fr 1fr}.setup div:nth-child(2){border-right:0}.setup div:nth-child(-n+2){border-bottom:1px solid var(--line)}
+  nav.sec{display:none}
+}
+@media (max-width:640px){
+  .wrap{padding:0 18px}
+  section.s{padding:84px 0 24px}
+  .steps,.props,.grid3,.chapters,.concl{grid-template-columns:1fr}
+  .concl div{border-right:0;border-bottom:1px solid var(--line)}
+  .stat{padding:20px 16px}.stat:nth-child(odd){padding-left:0}
+  .trow,.axis{grid-template-columns:96px 1fr}
+  .bar{grid-template-columns:70px 1fr 54px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+
+<header class="bar" id="bar">
+  <a class="brand" href="#top"><i></i>Fold to Fit</a>
+  <nav class="sec" aria-label="Sections">
+    <a href="#video">Video</a><a href="#problem">Problem</a><a href="#idea">Idea</a><a href="#method">Method</a>
+    <a href="#analysis">Analysis</a><a href="#sim">Simulation</a><a href="#hardware">Hardware</a>
+  </nav>
+  <div class="progress" id="progress"></div>
+</header>
+
+<main id="top">
+<!-- =============================== HERO =============================== -->
+<section class="hero" aria-label="Fold to Fit">
+  <div class="bgimg" role="img" aria-label="Frames from simulation and hardware experiments"></div>
+  <div class="wrap inner">
+    <div class="kick"><span class="dots"><b style="background:#ff6b4a"></b><b style="background:#ff9a57"></b><b style="background:#ffc66b"></b><b style="background:#8a919c"></b></span>Morphing quadrotor · Split MPC</div>
+    <h1>Fold to <em class="g">Fit</em></h1>
+    <p class="sub">Geometry-Aware Hierarchical Model Predictive Control for Morphing Quadrotors</p>
+    <p class="authors"><span>Harsh Modi</span><span>Xiao Liang</span><span>Minghui Zheng</span></p>
+    <p class="aff">Texas A&amp;M University</p>
+    <p class="venue" id="venue">Submitted to IEEE/ASME Transactions on Mechatronics · TMECH/AIM 2027 Focused Section</p>
+    <div class="btns" id="paper-links">
+      <a class="btn primary" href="#video"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5v11l9-5.5z"/></svg>Watch the video</a>
+      <button class="btn" id="absBtn" type="button"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4h12M2 8h12M2 12h8"/></svg>Abstract</button>
+      <a class="btn" data-link="paper" href="#"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 1.8h5.5L13 5.3v8.9H4z"/><path d="M9.3 1.8v3.6H13"/></svg>Paper</a>
+      <a class="btn" data-link="arxiv" href="#"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3l10 10M13 3L3 13"/></svg>arXiv</a>
+      <a class="btn" data-link="code" href="#"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5"/></svg>Code</a>
+    </div>
+  </div>
+  <div class="wrap">
+    <div class="stats" aria-label="Key results">
+      <div class="stat"><div class="n">68<span class="vs">/70</span> <small>vs 49</small></div><p>Simulation trials passed <span>split vs. monolithic MPC</span></p></div>
+      <div class="stat"><div class="n">2.4× <small>faster</small></div><p>Mean solve-time speedup <span>23–39 ms vs. 50–85 ms</span></p></div>
+      <div class="stat"><div class="n">10<span class="vs">/10</span> <small>vs 1</small></div><p>Highly cluttered field <span>runs reaching the goal</span></p></div>
+      <div class="stat"><div class="n">300 <small>mm gap</small></div><p>Hardware, inclined 35° <span>4/5 split vs. 0/5 monolithic</span></p></div>
+    </div>
+  </div>
+</section>
+
+<!-- =============================== 01 VIDEO =============================== -->
+<section class="s" id="video">
+  <div class="wrap">
+    <div class="label reveal"><b>01</b><i></i>Video</div>
+    <h2 class="reveal">Watch <em class="g">the full video.</em></h2>
+    <div class="player reveal">
+      <video id="mainVideo" controls preload="metadata" playsinline poster="assets/video/poster.jpg">
+        <source src="assets/video/fold_to_fit.mp4" type="video/mp4">
+      </video>
+    </div>
+    <div class="chapters reveal" id="chapters" role="list" aria-label="Chapters"></div>
+  </div>
+</section>
+
+<!-- =============================== 02 PROBLEM =============================== -->
+<section class="s" id="problem">
+  <div class="wrap">
+    <div class="label reveal"><b>02</b><i></i>The problem</div>
+    <h2 class="reveal">The center fits. <em class="g">The rotor doesn’t.</em></h2>
+    <p class="lead reveal">A morphing quadrotor can fold to pass through gaps narrower than its unfolded width, but it must plan its path, heading, and fold angle together from onboard sensing. Our earlier planner solved one large nonlinear MPC and judged obstacles only at the center of mass, so yaw and fold received no obstacle information.</p>
+    <div class="prob">
+      <div class="reveal">
+        <div class="frame" id="failFrame">
+          <video id="failVid" muted loop playsinline preload="none" data-src="assets/clips/mono_fail.mp4"></video>
+          <div class="tag"><span class="d" style="background:var(--mono)"></span>Monolithic MPC · prior planner</div>
+          <div class="tag r b" id="failTag">1× speed</div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:12px;flex-wrap:wrap">
+          <p class="cap" style="margin:0">The center path stays inside the gap while a rotor clips a box.</p>
+          <div class="seg" id="failSeg"><button class="on" data-src="assets/clips/mono_fail.mp4" data-tag="1× speed">Full approach</button><button data-src="assets/clips/mono_fail_slow.mp4" data-tag="0.35× · the clip">Slow motion</button></div>
+        </div>
+      </div>
+      <div class="facts reveal">
+        <div class="fact"><div class="k">1 <span class="muted" style="font-size:.45em">point</span></div><p>The obstacle cost is evaluated only at the center of mass, so yaw and fold get no obstacle gradient.</p></div>
+        <div class="fact"><div class="k">9<span class="muted" style="font-size:.55em">/10</span></div><p>Monolithic-MPC runs that collide in the highly cluttered field, almost always by a rotor clipping a corner.</p></div>
+        <div class="fact"><div class="k">50–85 <span class="muted" style="font-size:.45em">ms</span></div><p>Solve time of the single 14-state problem, out of each 100-ms sampling period.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- =============================== 03 IDEA =============================== -->
+<section class="s" id="idea">
+  <div class="wrap">
+    <div class="label reveal"><b>03</b><i></i>Key idea</div>
+    <h2 class="reveal">Split the planner. <em class="g">Shape the cost.</em></h2>
+    <p class="lead reveal">When the obstacle cost depends only on position, the planning problem largely separates. One MPC places the center; a second turns and folds the body. Two ingredients make the second stage see the obstacles. Try them below.</p>
+
+    <div class="grid2">
+      <!-- Widget A: cost shaping -->
+      <div class="widget reveal" id="wA">
+        <div class="wtop">
+          <div><div class="wtitle">A · Cost shaping keeps gaps open</div><h3 style="margin-top:6px">The factor μ cancels the cost along the middle of a gap.</h3></div>
+          <div class="seg" id="muSeg"><button class="on" data-mu="1">With μ</button><button data-mu="0">Without μ</button></div>
+        </div>
+        <canvas class="w" id="cA" width="1040" height="520" aria-label="Obstacle cost inside a straight passage"></canvas>
+        <div class="ctrls">
+          <div class="ctrl"><label>Gap width <output id="wAo">0.30 m</output></label><input type="range" id="wAw" min="0.20" max="1.00" step="0.01" value="0.30"></div>
+        </div>
+        <div class="note" id="noteA"></div>
+      </div>
+
+      <!-- Widget B: rotor-level cost -->
+      <div class="widget reveal" id="wB">
+        <div class="wtop">
+          <div><div class="wtitle">B · Rotor-level cost turns and folds</div><h3 style="margin-top:6px">The same cost, evaluated at all four rotors.</h3></div>
+        </div>
+        <canvas class="w" id="cB" width="1040" height="520" aria-label="Morphing quadrotor in a passage with rotor costs"></canvas>
+        <div class="ctrls">
+          <div class="ctrl"><label>Fold angle α <output id="bAo">45°</output></label><input type="range" id="bA" min="0" max="90" step="1" value="45"></div>
+          <div class="ctrl"><label>Yaw error ψ <output id="bPo">8°</output></label><input type="range" id="bP" min="-45" max="45" step="1" value="8"></div>
+          <div class="ctrl"><label>Gap width <output id="bWo">0.40 m</output></label><input type="range" id="bW" min="0.22" max="0.80" step="0.01" value="0.40"></div>
+        </div>
+        <div class="readout" id="roB"></div>
+      </div>
+    </div>
+    <p class="cap reveal" style="margin-top:16px">Both widgets compute the paper’s obstacle cost $J_o = W_o\big(1-(\mu^2-1)^2\big)\exp\!\big(1-d^{\star 2}/d_0^2\big)$ for a straight passage, with $d_0 = 0.6$ m and the MorphoCopter arm length $l = 0.228$ m.</p>
+  </div>
+</section>
+
+<!-- =============================== 04 METHOD =============================== -->
+<section class="s" id="method">
+  <div class="wrap">
+    <div class="label reveal"><b>04</b><i></i>Method</div>
+    <h2 class="reveal">Two small problems, <em class="g">solved in sequence.</em></h2>
+    <p class="lead reveal">At every 100-ms step, a point-mass position MPC plans the path with the shaped cost at the center. A yaw/fold MPC then plans the heading and fold angle along that path with the shaped cost at the four rotors. A 120-Hz trajectory follower closes the loop on the full dynamics.</p>
+    <div class="figure reveal"><a href="assets/img/overview.jpg" target="_blank" rel="noopener"><img src="assets/img/overview.jpg" alt="Overview: problem, key idea, the hierarchical split MPC framework, and results" loading="lazy"></a></div>
+    <div class="steps">
+      <div class="step reveal"><div class="no">STAGE 1</div><h3>Position MPC</h3>
+        <p>Six-state double integrator. Tracks the reference with a soft lateral weight and the shaped obstacle cost at the center $\boldsymbol c_j$.</p>
+        <div class="eq">$$J^p_j=\tfrac12\|\boldsymbol p_j-\boldsymbol p^{\rm ref}_j\|^2_{W^p_{y}}+\tfrac12\|\boldsymbol a_j\|^2_{W^p_u}+J_o(\boldsymbol c_j)$$</div>
+        <div class="chips"><span>6 states</span><span>3 inputs</span><span>|a| bounds</span></div></div>
+      <div class="step reveal"><div class="no">STAGE 2</div><h3>Yaw/fold MPC</h3>
+        <p>Four linear states $[\psi,r,\alpha,\dot\alpha]$. The planned centers enter as parameters; the cost is summed at the four rotor positions $\boldsymbol p_{k,j}$.</p>
+        <div class="eq">$$J^a_j=\tfrac12\Big\|\begin{bmatrix}\psi_j-\psi^{\rm ref}_j\\ \alpha_j-\alpha^{\rm ref}\end{bmatrix}\Big\|^2_{W^a_y}+\sum_{k=1}^{4}J^r_o(\boldsymbol p_{k,j})$$</div>
+        <div class="chips"><span>4 states</span><span>yaw &amp; fold torque</span><span>μ per rotor</span></div></div>
+      <div class="step reveal"><div class="no">TRACKING</div><h3>120-Hz follower</h3>
+        <p>The planned $(\boldsymbol p,\psi,\alpha)$ trajectory goes to the MorphoCopter’s trajectory follower. Both stages are solved with acados (SQP, HPIPM).</p>
+        <div class="eq">$$\rho=\frac{5^3}{3^3+2^3}\approx3.6\ \text{(QP cost ratio)}$$</div>
+        <div class="chips"><span>2-D LiDAR</span><span>10 Hz planning</span><span>acados</span></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- =============================== 05 ANALYSIS =============================== -->
+<section class="s" id="analysis">
+  <div class="wrap">
+    <div class="label reveal"><b>05</b><i></i>Analysis</div>
+    <h2 class="reveal">What we prove, <em class="g">and why it matters.</em></h2>
+    <p class="lead reveal">The analysis follows the three difficulties: keeping passages open, reasoning about the body, and running in real time. The results concern the planning problems and the geometry, not closed-loop guarantees.</p>
+    <div class="props">
+      <div class="prop reveal"><div class="pn">Proposition 1 · Shaped cost</div><h4>Passages stay open.</h4><p>The shaped cost is zero, with zero gradient, on the generalized Voronoi diagram of the obstacles, so the middle of a feasible gap is no longer a barrier.</p><div class="eq">$$J_o=0,\ \ \nabla J_o=\boldsymbol 0\ \text{ on the GVD}$$</div></div>
+      <div class="prop reveal"><div class="pn">Proposition 2 · Lateral confinement</div><h4>The geometry, not the reference, sets the path.</h4><p>Inside a passage the plan stays near the medial axis: a 1-m reference offset moves it by less than 0.6 mm in a 0.45-m gap.</p><div class="eq">$$|x^\star|\le\frac{2w_h}{w_h+k_w}|x_r|$$</div></div>
+      <div class="prop reveal"><div class="pn">Proposition 3 · Separable structure</div><h4>The split discards no obstacle information.</h4><p>With a position-only obstacle cost, the monolithic problem is a sum over position and over yaw/fold, up to input effort and actuator bounds.</p><div class="eq">$$\partial J_o/\partial\psi=\partial J_o/\partial\alpha=0$$</div></div>
+      <div class="prop reveal"><div class="pn">Proposition 4 · Obstacle-induced folding</div><h4>Never under-folds.</h4><p>With the yaw aligned, the rotor-level cost decreases strictly in the fold angle, so every optimum folds at least as much as the clearance rule asks.</p><div class="eq">$$\alpha^\star\ge\alpha^{\rm ref}$$</div></div>
+      <div class="prop reveal"><div class="pn">Proposition 5 · Yaw alignment</div><h4>Aligns with the gap.</h4><p>Zero yaw error is a strict local minimizer above an explicit yaw weight. On the fold rule $w_{\psi,\rm crit}\le0.46$, below the $w_\psi=2$ used.</p><div class="eq">$$w_\psi>w_{\psi,\rm crit}=4\big(l_sF'(l_s)-l_c^2F''(l_s)\big)$$</div></div>
+      <div class="prop reveal"><div class="pn">Proposition 6 · Clearance budget</div><h4>Why rotors clip.</h4><p>The 160-mm clearance is spent by tracking error, 4.0 mm per degree of yaw error, and 2.0 mm per degree of under-folding. Over-folding costs nothing.</p><div class="eq">$$c\ge d_{\min}-|x-\hat x|-l\big(|e_\psi|+\tfrac12[-e_\alpha]_+\big)$$</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- =============================== 06 SIMULATION =============================== -->
+<section class="s" id="sim">
+  <div class="wrap">
+    <div class="label reveal"><b>06</b><i></i>Simulation · Gazebo + PX4</div>
+    <h2 class="reveal">Same field, <em class="g">every run through.</em></h2>
+    <p class="lead reveal">In a field of scattered, rotated boxes, gaps follow each other closely and the heading changes between them. The split MPC succeeds in all 10 trials. The monolithic MPC collides in 9; its one success takes 55 s because its solver often misses the 100-ms period.</p>
+    <div class="versus">
+      <div class="reveal"><div class="frame"><video class="auto" muted loop playsinline preload="none" data-src="assets/clips/sim_split.mp4"></video>
+        <div class="tag"><span class="d" style="background:var(--split)"></span>Split MPC (ours)</div><div class="tag r b">3× · goal at 34 s</div></div></div>
+      <div class="reveal"><div class="frame"><video class="auto" muted loop playsinline preload="none" data-src="assets/clips/sim_mono.mp4"></video>
+        <div class="tag"><span class="d" style="background:var(--mono)"></span>Monolithic MPC · its 1 success of 10</div><div class="tag r b">3× · goal at 55 s</div></div></div>
+    </div>
+    <div class="figure reveal" style="margin-top:20px"><a href="assets/img/sim_paths.jpg" target="_blank" rel="noopener"><img src="assets/img/sim_paths.jpg" alt="Paths in the highly cluttered environment for split MPC and monolithic MPC" loading="lazy"></a></div>
+    <p class="cap reveal">Top-down paths; numbers mark seconds from the start of the run, including take-off.</p>
+
+    <div class="bigres">
+      <div class="card reveal">
+        <div class="wtitle">Success by scenario</div>
+        <div class="tabs" id="scTabs"></div>
+        <div class="scen-desc" id="scDesc"></div>
+        <div class="bars" id="scBars"></div>
+        <p class="cap" id="scFoot"></p>
+      </div>
+      <div class="card reveal">
+        <div class="wtitle">Mean solve time per step (ms)</div>
+        <div class="legend" style="margin:14px 0 6px"><span><i style="background:var(--grad)"></i>Split</span><span><i style="background:var(--mono)"></i>Mono</span><span><i style="background:var(--apf)"></i>APF</span><span><i style="border-left:1px dashed rgba(255,255,255,.5);width:1px;height:12px;border-radius:0"></i>100-ms period</span></div>
+        <div class="timechart" id="timeChart"></div>
+        <div class="axis"><span></span><div><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div></div>
+        <p class="cap">2.4× faster on average, below the predicted ratio $\rho\approx3.6$ because the split evaluates the cost at five points per node.</p>
+      </div>
+    </div>
+
+    <details class="tbl reveal">
+      <summary>Table view · repeated-trial outcomes (10 trials per scenario)</summary>
+      <div class="tscroll"><table id="simTable"></table>
+      <p class="cap">Succ.: passed through the gap. Dev.: reached the goal around the obstacles. Coll.: collided. RMSE reported for successful / deviating runs. APF: the monolithic MPC with an artificial potential field cost.</p></div>
+    </details>
+  </div>
+</section>
+
+<!-- =============================== 07 HARDWARE =============================== -->
+<section class="s" id="hardware">
+  <div class="wrap">
+    <div class="label reveal"><b>07</b><i></i>Hardware · MorphoCopter</div>
+    <h2 class="reveal">On the real vehicle, <em class="g">folded and aligned.</em></h2>
+    <p class="lead reveal">The reference is a straight line through the boxes in both scenarios, so the path, the yaw, and the fold angle come from the planner alone.</p>
+    <div class="setup reveal">
+      <div><b>8 boxes</b><span>254 × 254 mm, in a 3 × 2 m area</span></div>
+      <div><b>2-D LiDAR</b><span>scan for the obstacle cost</span></div>
+      <div><b>Vicon</b><span>state estimate</span></div>
+      <div><b>32 ms</b><span>per step, both stages, offboard</span></div>
+    </div>
+
+    <div class="hwrow">
+      <div class="hwtext reveal">
+        <div class="badge">Scenario 1</div>
+        <h3>A 300-mm gap, inclined 35° to the reference.</h3>
+        <p class="muted">The gap is narrower than the clearance rule allows, so the fold reference saturates at 90°. The vehicle must fold fully and align with the gap axis before the entry.</p>
+        <div class="res"><div><b class="g" style="font-style:normal">4/5</b><span>Split MPC passed</span></div><div><b style="color:var(--mono)">0/5</b><span>Monolithic MPC</span></div></div>
+        <p class="small muted">The one failed split trial followed a prolonged loss of the Vicon pose. Every monolithic trial clipped a box corner with a rotor, the failure mode predicted by the clearance budget.</p>
+      </div>
+      <div class="pair reveal">
+        <div class="frame"><video class="auto" muted loop playsinline preload="none" data-src="assets/clips/hw1.mp4"></video><div class="tag">Overhead · 1×</div></div>
+        <div class="frame cm"><video class="auto" muted loop playsinline preload="none" data-src="assets/clips/costmap1.mp4"></video><div class="tag">Planner’s cost map</div></div>
+      </div>
+    </div>
+
+    <div class="hwrow">
+      <div class="hwtext reveal">
+        <div class="badge">Scenario 2</div>
+        <h3>A scattered field, crossed several times.</h3>
+        <p class="muted">The vehicle must fold and yaw repeatedly. As in simulation, the planned fold angle stays above its reference for most of the flight, and the yaw departs from the path heading near the gaps.</p>
+        <div class="res"><div><b class="g" style="font-style:normal">5/5</b><span>Split MPC reached the goal without contact</span></div></div>
+      </div>
+      <div class="pair reveal">
+        <div class="frame"><video class="auto" muted loop playsinline preload="none" data-src="assets/clips/hw2.mp4"></video><div class="tag">Overhead · 1×</div></div>
+        <div class="frame cm"><video class="auto" muted loop playsinline preload="none" data-src="assets/clips/costmap2.mp4"></video><div class="tag">Planner’s cost map</div></div>
+      </div>
+    </div>
+    <div class="figure reveal"><a href="assets/img/hardware_plots.jpg" target="_blank" rel="noopener"><img src="assets/img/hardware_plots.jpg" alt="Hardware experiments: paths, snapshots, and yaw and fold angle plots" loading="lazy"></a></div>
+    <p class="cap reveal">MPC path with the area swept by the rotors, overhead snapshots with the fold angle, and the planned yaw and fold angle with their references.</p>
+  </div>
+</section>
+
+<!-- =============================== CONCLUSION =============================== -->
+<section class="s" id="conclusion">
+  <div class="wrap">
+    <div class="label reveal"><b>08</b><i></i>Conclusion</div>
+    <h2 class="reveal">Plan the body, <em class="g">not just its center.</em></h2>
+    <p class="lead reveal">Splitting the planner along the structure of the problem makes the body-aware cost affordable. The rotor-level cost folds at least as much as the clearance rule and aligns the body, and the clearance budget explains the rotor-clipping failures of the monolithic planner. Limitations: planar (2-D LiDAR) reasoning, conservative acceleration bounds, no shape-aware lateral detours, and a soft footprint.</p>
+    <div class="concl reveal">
+      <div><b>48 → 58</b><span>of 60 baseline trials passed through the gap</span></div>
+      <div><b>1 → 10</b><span>of 10 runs in the highly cluttered field</span></div>
+      <div><b>2.4×</b><span>shorter solve time on average</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="s" id="cite" style="padding-top:90px">
+  <div class="wrap">
+    <div class="label reveal"><b>BibTeX</b><i></i>Cite</div>
+    <pre class="bib reveal" id="bib"><button class="copy" id="copyBib" type="button">Copy</button>@article{modi2026foldtofit,
+  title   = {Fold to Fit: Geometry-Aware Hierarchical Model Predictive
+             Control for Morphing Quadrotors},
+  author  = {Modi, Harsh and Liang, Xiao and Zheng, Minghui},
+  journal = {IEEE/ASME Transactions on Mechatronics},
+  note    = {Under review},
+  year    = {2026}
+}</pre>
+
+    <div class="label reveal" style="margin-top:70px"><b>Related</b><i></i>Prior work</div>
+    <div class="related">
+      <a class="reveal" href="https://doi.org/10.1109/LRA.2026.3752363" target="_blank" rel="noopener"><div class="v">IEEE RA-L</div><h4>Trajectory and Morphology Planning for Morphing Quadrotors in Ultra-Narrow Passages Using Limited Perception</h4><p>The monolithic planner and the cost-reduction factor μ used as the baseline here.</p></a>
+      <a class="reveal" href="#" data-link="morphocopter" target="_blank" rel="noopener"><div class="v">IEEE/ASME TMECH 2026</div><h4>MorphoCopter: Design, Modeling, and Control of a New Transformable Quad-Bi Copter</h4><p>The vehicle, its fold mechanism, and the 120-Hz trajectory follower.</p></a>
+    </div>
+
+    <div class="label reveal" style="margin-top:70px"><b>Thanks</b><i></i>Acknowledgments</div>
+    <p class="muted reveal" style="max-width:780px">This work was partially supported by the U.S. National Science Foundation under Grant 2422698.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div><b style="color:var(--text);font-family:var(--head)">Fold to Fit</b> · Texas A&amp;M University</div>
+    <a href="#top">Back to top ↑</a>
+  </div>
+</footer>
+
+<dialog id="absDlg" aria-labelledby="absH">
+  <button class="x" type="button" aria-label="Close" onclick="this.closest('dialog').close()">×</button>
+  <div class="label" style="margin-bottom:10px"><b>Abstract</b></div>
+  <h3 id="absH">Fold to Fit</h3>
+  <p>Morphing quadrotors can fold to pass through gaps narrower than their unfolded width. This requires planning trajectory, orientation, and morphology together from onboard sensing. Planners that evaluate the obstacle cost at the center of mass give the yaw and the fold angle no obstacle information, so rotors clip gap edges, and a single nonlinear model predictive control (MPC) problem consumes most of the sampling period. We show that, because the obstacle cost depends only on position, the planning problem largely separates into a position problem and a yaw/fold problem, solved in sequence by a split MPC. A point-mass position MPC plans the path with a shaped cost that keeps feasible narrow passages open, and a yaw/fold MPC evaluates the same cost at the four rotors, so the optimizer rotates and folds the body to fit each passage. We also prove that the shaped cost and its gradient vanish on the generalized Voronoi diagram of the obstacles. In simulation, the split MPC succeeds in 68 of 70 trials against 49 of 70 with a monolithic MPC planner, and solves each step in 23–39 ms against 50–85 ms. Multiple hardware experiments validate the methodology.</p>
+</dialog>
+
+<script>
+/* ======================= EDIT YOUR LINKS HERE ======================= */
+const LINKS = {
+  paper: "",        // e.g. "assets/paper.pdf" or an IEEE Xplore link
+  arxiv: "",        // e.g. "https://arxiv.org/abs/XXXX.XXXXX"
+  code:  "",        // e.g. "https://github.com/<user>/<repo>"
+  morphocopter: ""  // DOI link of the MorphoCopter TMECH paper
+};
+/* ==================================================================== */
+
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+// links: empty -> "soon"
+$$('[data-link]').forEach(a => {
+  const u = LINKS[a.dataset.link];
+  if (u) { a.href = u; if (/^https?:/.test(u)) { a.target = "_blank"; a.rel = "noopener"; } }
+  else if (a.classList.contains('btn')) { a.classList.add('soon'); a.title = 'Link available soon'; a.addEventListener('click', e => e.preventDefault()); }
+  else { a.removeAttribute('href'); a.style.cursor = 'default'; }
+});
+
+// header state, progress, scroll-spy
+const bar = $('#bar'), prog = $('#progress'), navLinks = $$('nav.sec a');
+const secs = navLinks.map(a => $(a.getAttribute('href')));
+function onScroll(){
+  const y = scrollY, h = document.documentElement.scrollHeight - innerHeight;
+  bar.classList.toggle('scrolled', y > 10);
+  prog.style.width = (h > 0 ? y / h * 100 : 0) + '%';
+  let cur = -1; secs.forEach((s, i) => { if (s && s.getBoundingClientRect().top < innerHeight * 0.35) cur = i; });
+  navLinks.forEach((a, i) => a.classList.toggle('on', i === cur));
+}
+addEventListener('scroll', onScroll, {passive:true}); onScroll();
+
+// reveal on scroll
+const ro = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); ro.unobserve(e.target); } }), {rootMargin:'0px 0px -8% 0px'});
+$$('.reveal').forEach(el => ro.observe(el));
+
+// lazy autoplay clips only while visible
+const vo = new IntersectionObserver(es => es.forEach(e => {
+  const v = e.target;
+  if (e.isIntersecting) { if (!v.src && v.dataset.src) v.src = v.dataset.src; v.play().catch(()=>{}); }
+  else v.pause();
+}), {threshold:0.2});
+$$('video.auto, #failVid').forEach(v => vo.observe(v));
+
+// abstract dialog
+$('#absBtn').addEventListener('click', () => $('#absDlg').showModal());
+$('#absDlg').addEventListener('click', e => { if (e.target.id === 'absDlg') e.target.close(); });
+
+// chapters
+const CH = [[0,'Title'],[6.3,'The problem: rotors clip, one large MPC'],[32.1,'Key idea: split the planner, shape the cost'],[55.4,'What we prove'],[65.7,'Simulation: highly cluttered field and 70 runs'],[94.0,'Hardware experiments'],[132.9,'Conclusion']];
+const mv = $('#mainVideo'), chBox = $('#chapters');
+const fmt = t => Math.floor(t/60) + ':' + String(Math.floor(t%60)).padStart(2,'0');
+CH.forEach(([t, n]) => { const b = document.createElement('button'); b.setAttribute('role','listitem'); b.innerHTML = `<time>${fmt(t)}</time>${n}`;
+  b.onclick = () => { mv.currentTime = t + 0.05; mv.play(); }; chBox.appendChild(b); });
+mv.addEventListener('timeupdate', () => { const t = mv.currentTime; let k = 0; CH.forEach(([s], i) => { if (t >= s) k = i; });
+  [...chBox.children].forEach((b, i) => b.classList.toggle('on', i === k && t > 0)); });
+
+// failure clip toggle
+$$('#failSeg button').forEach(b => b.onclick = () => {
+  $$('#failSeg button').forEach(x => x.classList.toggle('on', x === b));
+  const v = $('#failVid'); v.dataset.src = b.dataset.src; v.src = b.dataset.src; v.play().catch(()=>{}); $('#failTag').textContent = b.dataset.tag;
+});
+
+/* ===================== cost model (from the paper) ===================== */
+const D0 = 0.6, WO = 1, WR = 0.25, L = 0.228, PR = 0.0635, E = Math.E;
+// straight passage, walls at y = +-w/2; point at lateral offset y
+function Jo(y, w, useMu){
+  const a = Math.abs(y); if (a >= w/2) return NaN;
+  const dstar = w/2 - a; const mu = useMu ? 2*a/w : 1;
+  return WO * (1 - (mu*mu - 1)**2) * Math.exp(1 - dstar*dstar/(D0*D0));
+}
+// colormap: dark -> ember -> amber
+function cmap(t){
+  t = Math.max(0, Math.min(1, t));
+  const st = [[0,[13,17,24]],[0.35,[92,32,30]],[0.65,[226,92,58]],[0.85,[255,154,87]],[1,[255,226,160]]];
+  for (let i = 1; i < st.length; i++) if (t <= st[i][0]) { const [t0,c0] = st[i-1], [t1,c1] = st[i], u = (t - t0)/(t1 - t0);
+    return c0.map((c,j) => Math.round(c + (c1[j]-c)*u)); }
+  return st[st.length-1][1];
+}
+function setupCanvas(c, asp){ const r = c.getBoundingClientRect(), dpr = Math.min(devicePixelRatio||1, 2);
+  asp = asp || (r.width < 520 ? 0.85 : 0.5);
+  c.width = Math.round(r.width*dpr); c.height = Math.round(r.width*asp*dpr); c.style.height = (r.width*asp)+'px';
+  const g = c.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); return [g, r.width, r.width*asp]; }
+const FONT = '500 12px "JetBrains Mono", monospace';
+
+/* ---------- Widget A: shaped cost in a passage ---------- */
+let useMu = 1;
+function drawA(){
+  const c = $('#cA'); const [g, W, H] = setupCanvas(c); const w = +$('#wAw').value;
+  $('#wAo').textContent = w.toFixed(2) + ' m';
+  g.clearRect(0,0,W,H);
+  // top: heat strip of the passage (length 2 m shown), bottom: lateral profile
+  const top = 14, stripH = H*(W < 520 ? 0.42 : 0.46), pad = W < 520 ? 40 : 46;
+  const span = w / 0.56;                   // the gap fills 56% of the strip height
+  const sy = stripH / span, cy = top + stripH/2;
+  const img = g.createImageData(Math.max(1, Math.round((W-2*pad))), Math.round(stripH));
+  for (let j = 0; j < img.height; j++){
+    const y = (j - img.height/2) / sy; const v = Jo(y, w, useMu);
+    const col = isNaN(v) ? [38,42,50] : cmap(v / E);
+    for (let i = 0; i < img.width; i++){ const k = (j*img.width + i)*4; img.data[k]=col[0]; img.data[k+1]=col[1]; img.data[k+2]=col[2]; img.data[k+3]=255; }
+  }
+  const off = document.createElement('canvas'); off.width = img.width; off.height = img.height; off.getContext('2d').putImageData(img,0,0);
+  g.imageSmoothingEnabled = true; g.drawImage(off, pad, top, W-2*pad, stripH);
+  // walls
+  g.fillStyle = '#c9c4ba';
+  const wy1 = cy - (w/2)*sy, wy2 = cy + (w/2)*sy;
+  g.fillRect(pad, wy1-4, W-2*pad, 4); g.fillRect(pad, wy2, W-2*pad, 4);
+  g.setLineDash([5,5]); g.strokeStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.moveTo(pad, cy); g.lineTo(W-pad, cy); g.stroke(); g.setLineDash([]);
+  g.font = FONT; g.fillStyle = '#9aa1ab'; g.textBaseline = 'middle';
+  g.fillText('wall', 6, wy1-2); g.fillText('wall', 6, wy2+2); g.fillText('axis', 6, cy);
+  // profile
+  const pt = top + stripH + 44, ph = H - pt - 30, px0 = pad, px1 = W - pad;
+  g.strokeStyle = 'rgba(255,255,255,.12)'; g.beginPath(); g.moveTo(px0, pt+ph); g.lineTo(px1, pt+ph); g.stroke();
+  const X = y => px0 + (y/(w) + 0.5) * (px1 - px0), Y = v => pt + ph - v/(E*1.18) * ph;
+  const curve = (m, stroke, wdt) => { g.beginPath(); let st = false;
+    for (let i = 0; i <= 300; i++){ const y = -w/2 + w*i/300; const v = Jo(Math.min(Math.max(y,-w/2+1e-6), w/2-1e-6), w, m);
+      if (!isNaN(v)) { st ? g.lineTo(X(y), Y(v)) : g.moveTo(X(y), Y(v)); st = true; } }
+    g.strokeStyle = stroke; g.lineWidth = wdt; g.stroke(); g.lineWidth = 1; };
+  curve(0, useMu ? 'rgba(138,145,156,.65)' : '#ff8a55', useMu ? 1.5 : 2.6);
+  curve(1, useMu ? '#ff8a55' : 'rgba(138,145,156,.65)', useMu ? 2.6 : 1.5);
+  g.fillStyle = '#9aa1ab'; g.textBaseline = 'top';
+  g.fillText('lateral position across the gap →', px0, pt+ph+8);
+  g.textBaseline = 'alphabetic'; const narrow = W < 520;
+  if (!narrow) g.fillText('cost along the cross-section', px0, pt-14);
+  g.textAlign = 'right'; g.fillStyle = useMu ? '#ff9a57' : '#8a919c'; g.fillText('with μ', px1, pt-14);
+  g.fillStyle = useMu ? '#8a919c' : '#ff9a57'; g.fillText('without μ', px1-70, pt-14); g.textAlign = 'left';
+  const mid = Jo(0, w, 0) / E * 100;
+  $('#noteA').innerHTML = useMu
+    ? `With μ, the cost is <b>zero along the middle</b> of the ${w.toFixed(2)}-m gap and rises only near the walls, so the optimizer sees a passable valley.`
+    : `Without μ, the middle of the ${w.toFixed(2)}-m gap already costs <b>${mid.toFixed(0)}%</b> of the maximum. To the optimizer the gap looks sealed.`;
+}
+$$('#muSeg button').forEach(b => b.onclick = () => { useMu = +b.dataset.mu; $$('#muSeg button').forEach(x => x.classList.toggle('on', x === b)); drawA(); });
+$('#wAw').addEventListener('input', drawA);
+
+/* ---------- Widget B: rotor-level cost ---------- */
+function rotors(alpha, psi){
+  const A = Math.PI/4 - alpha/2, lc = L*Math.cos(A), ls = L*Math.sin(A);
+  return [[lc,ls],[lc,-ls],[-lc,ls],[-lc,-ls]].map(([x,y]) => [x*Math.cos(psi) - y*Math.sin(psi), x*Math.sin(psi) + y*Math.cos(psi)]);
+}
+function rotorCost(alpha, psi, w){
+  return rotors(alpha, psi).map(([x,y]) => { const v = Jo(y, w, 1); return isNaN(v) ? Infinity : WR*v; });
+}
+function drawB(){
+  const c = $('#cB'); const [g, W, H] = setupCanvas(c);
+  const al = +$('#bA').value * Math.PI/180, ps = +$('#bP').value * Math.PI/180, w = +$('#bW').value;
+  $('#bAo').textContent = $('#bA').value + '°'; $('#bPo').textContent = $('#bP').value + '°'; $('#bWo').textContent = w.toFixed(2) + ' m';
+  g.clearRect(0,0,W,H);
+  const narrow = W < 520, viewH = narrow ? H*0.56 : H;
+  const viewW = narrow ? W - 20 : W*0.58, s = Math.min(viewW/1.25, (viewH-36)/0.95), cx = viewW/2 + 10, cy = viewH/2;
+  // background cost field (with mu) inside the passage
+  const hgt = Math.round(viewH), off = document.createElement('canvas'); off.width = 1; off.height = hgt; const og = off.getContext('2d'); const id = og.createImageData(1, hgt);
+  for (let j = 0; j < hgt; j++){ const y = (j - cy)/s; const v = Jo(y, w, 1); const col = isNaN(v) ? [30,34,41] : cmap(v/E*0.85);
+    id.data.set([col[0],col[1],col[2],255], j*4); }
+  og.putImageData(id,0,0); g.imageSmoothingEnabled = true; g.drawImage(off, 0, 0, viewW+20, hgt);
+  g.fillStyle = '#c9c4ba'; g.fillRect(0, cy - w/2*s - 5, viewW+20, 5); g.fillRect(0, cy + w/2*s, viewW+20, 5);
+  // vehicle
+  const R = rotors(al, ps), costs = rotorCost(al, ps, w);
+  g.strokeStyle = '#e9e4da'; g.lineWidth = 3;
+  [[0,3],[1,2]].forEach(([a,b]) => { g.beginPath(); g.moveTo(cx + R[a][0]*s, cy - R[a][1]*s); g.lineTo(cx + R[b][0]*s, cy - R[b][1]*s); g.stroke(); });
+  g.lineWidth = 1;
+  g.fillStyle = '#1b2029'; g.strokeStyle = '#e9e4da'; g.beginPath(); g.rect(cx-9, cy-9, 18, 18); g.fill(); g.stroke();
+  // heading arrow
+  g.strokeStyle = 'rgba(255,255,255,.55)'; g.setLineDash([4,4]); g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(ps)*0.33*s, cy - Math.sin(ps)*0.33*s); g.stroke(); g.setLineDash([]);
+  R.forEach(([x,y], k) => {
+    const hit = Math.abs(y) + PR >= w/2;
+    g.beginPath(); g.arc(cx + x*s, cy - y*s, PR*s, 0, 2*Math.PI);
+    g.fillStyle = hit ? 'rgba(255,93,108,.35)' : 'rgba(255,255,255,.08)'; g.fill();
+    g.strokeStyle = hit ? '#ff5d6c' : '#e9e4da'; g.lineWidth = hit ? 2.4 : 1.4; g.stroke(); g.lineWidth = 1;
+    g.fillStyle = '#e9e4da'; g.font = FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(k+1), cx + x*s, cy - y*s);
+  });
+  g.textAlign = 'left';
+  // right panel: total rotor cost vs fold angle at current yaw
+  const x0 = narrow ? 40 : viewW + 46, x1 = W - 14, y0 = narrow ? viewH + 34 : 34, y1 = H - 30;
+  const tot = a => rotorCost(a, ps, w).reduce((p,q) => p+q, 0);
+  const pts = []; for (let i = 0; i <= 90; i++){ const v = tot(i*Math.PI/180); pts.push(v); }
+  const fin = pts.filter(isFinite), vmax = Math.max(0.05, ...fin) * 1.08;
+  g.strokeStyle = 'rgba(255,255,255,.12)'; g.strokeRect(x0, y0, x1-x0, y1-y0);
+  const PX = d => x0 + d/90*(x1-x0), PY = v => y1 - Math.min(v, vmax)/vmax*(y1-y0);
+  g.beginPath(); let started = false;
+  pts.forEach((v,i) => { if (!isFinite(v)) { started = false; return; } started ? g.lineTo(PX(i), PY(v)) : g.moveTo(PX(i), PY(v)); started = true; });
+  g.strokeStyle = '#ff8a55'; g.lineWidth = 2.4; g.stroke(); g.lineWidth = 1;
+  // infeasible zone
+  pts.forEach((v,i) => { if (!isFinite(v)) { g.fillStyle = 'rgba(255,93,108,.12)'; g.fillRect(PX(i)-((x1-x0)/180), y0, (x1-x0)/90+1, y1-y0); } });
+  const cur = +$('#bA').value, cv = tot(al);
+  g.strokeStyle = 'rgba(255,255,255,.4)'; g.setLineDash([3,4]); g.beginPath(); g.moveTo(PX(cur), y0); g.lineTo(PX(cur), y1); g.stroke(); g.setLineDash([]);
+  if (isFinite(cv)) { g.beginPath(); g.arc(PX(cur), PY(cv), 5, 0, 2*Math.PI); g.fillStyle = '#efe9de'; g.fill(); }
+  g.font = FONT; g.fillStyle = '#9aa1ab'; g.textBaseline = 'alphabetic';
+  g.fillText('Σ rotor cost', x0, y0-10); g.textBaseline = 'top'; g.fillText('0°', x0, y1+8); g.textAlign = 'right'; g.fillText('fold α → 90°', x1, y1+8); g.textAlign = 'left';
+  const anyHit = R.some(([x,y]) => Math.abs(y) + PR >= w/2);
+  $('#roB').innerHTML = `<span>Σ rotor cost <b>${isFinite(cv) ? cv.toFixed(3) : '—'}</b></span><span>Rotor costs <b>${costs.map(v => isFinite(v) ? v.toFixed(2) : '×').join(' · ')}</b></span>`
+    + (anyHit ? `<span style="color:#ff8a8f">A propeller touches a wall. Fold more or reduce the yaw error.</span>` : `<span>The curve falls as α grows: folding is downhill (Prop. 4).</span>`);
+}
+['#bA','#bP','#bW'].forEach(id => $(id).addEventListener('input', drawB));
+
+/* ===================== simulation results ===================== */
+// [name, gap, ref, lidar, solve S,M,A, d0, [S],[M],[A] (succ,dev,coll), rmse S,M,A, short description]
+const SC = [
+ ['Curved passage','450','Straight',4.8,28,50,56,'0.10',[10,0,0],[7,2,1],[0,0,10],'0.232 / –','0.251 / 2.857','– / –','The passage bends with a 2.3-m radius.'],
+ ['Inclined passage','400','Straight',4.7,27,61,62,'0.20',[8,0,2],[7,1,2],[1,0,9],'0.500 / –','0.578 / 1.594','0.248 / –','The passage is offset and inclined to the reference; the vehicle must yaw just before it enters.'],
+ ['Cluttered, with μ','Var.','Straight',5.3,30,81,58,'0.20',[10,0,0],[8,2,0],[3,0,7],'0.371 / –','0.444 / 1.881','0.175 / –','Closely spaced boxes form gaps of different widths.'],
+ ['Cluttered, no μ','Var.','Straight',5.2,23,61,42,'1.60',[0,10,0],[0,10,0],[0,9,1],'– / 2.014','– / 1.848','– / 1.035','The same boxes without μ: every planner detours around the cluster.'],
+ ['Realistic room','330','BIT*',5.8,32,85,72,'0.15',[10,0,0],[7,0,3],[8,0,2],'0.264 / –','0.322 / –','0.320 / –','A 330-mm window and an ajar door, with a BIT* reference.'],
+ ['Room + unknown obstacle','330','BIT*',5.9,32,81,84,'0.15',[10,0,0],[9,0,1],[1,0,9],'0.588 / –','0.649 / –','0.139 / –','The room with an obstacle unknown to the reference planner.'],
+ ['Perpendicular obstacles','210','Straight',4.8,27,64,63,'0.10',[10,0,0],[10,0,0],[0,0,10],'0.275 / –','0.279 / –','– / –','Two non-parallel walls whose 210-mm opening is just above the minimum-width limit.'],
+ ['Highly cluttered','Var.','Straight',5.3,39,85,70,'0.10',[10,0,0],[1,0,9],[0,0,10],'0.344 / –','0.352 / –','– / –','Scattered, rotated obstacles; yaw and fold must change again before the previous change is complete.']
+];
+const GROUPS = [
+  {name:'All 70 runs', desc:'All seven scenarios in which μ is active (70 trials per planner).', idx:[0,1,2,4,5,6,7]},
+  {name:'Six baseline', desc:'The six scenarios used to evaluate the monolithic planner in its own paper, with μ active.', idx:[0,1,2,4,5,6]},
+  ...SC.map((s,i) => ({name:s[0], desc:s[14], idx:[i]}))
+];
+const tabs = $('#scTabs');
+GROUPS.forEach((gr, gi) => { const b = document.createElement('button'); b.textContent = gr.name; b.onclick = () => showGroup(gi); tabs.appendChild(b); });
+function showGroup(gi){
+  [...tabs.children].forEach((b,i) => b.classList.toggle('on', i === gi));
+  const gr = GROUPS[gi]; $('#scDesc').textContent = gr.desc;
+  const sum = k => gr.idx.reduce((p,i) => p + SC[i][k][0], 0), dev = k => gr.idx.reduce((p,i) => p + SC[i][k][1], 0), n = gr.idx.length*10;
+  const rows = [['Split','split',sum(8),dev(8)],['Mono','mono',sum(9),dev(9)],['APF','apf',sum(10),dev(10)]];
+  const noMu = gr.idx.length === 1 && gr.idx[0] === 3;
+  $('#scBars').innerHTML = rows.map(([nm,c,v,d]) => { const val = noMu ? d : v;
+    return `<div class="bar"><span class="nm">${nm}</span><div class="t"><div class="f ${c}" data-w="${val/n*100}"></div></div><span class="v">${val}/${n}</span></div>`; }).join('');
+  $('#scFoot').textContent = noMu ? 'Shown: runs that reached the goal by detouring around the cluster.' : 'Shown: runs that passed through the gap.';
+  requestAnimationFrame(() => requestAnimationFrame(() => $$('#scBars .f').forEach(f => f.style.width = f.dataset.w + '%')));
+}
+showGroup(0);
+// solve time chart
+$('#timeChart').innerHTML = SC.map(s => `<div class="trow"><span class="nm" title="${s[0]}">${s[0]}</span><div class="tbars">
+  <div class="tb s" data-w="${s[4]}" title="Split ${s[4]} ms"></div><div class="tb m" data-w="${s[5]}" title="Mono ${s[5]} ms"></div><div class="tb a" data-w="${s[6]}" title="APF ${s[6]} ms"></div><div class="lim" style="left:100%"></div></div></div>`).join('');
+const tco = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { $$('#timeChart .tb').forEach(b => b.style.width = b.dataset.w + '%'); tco.disconnect(); } }), {threshold:0.3});
+tco.observe($('#timeChart'));
+// table
+const f3 = a => a.join(' / ');
+$('#simTable').innerHTML = `<thead><tr><th rowspan="2">Scenario</th><th rowspan="2">Gap (mm)</th><th rowspan="2">Ref.</th><th rowspan="2">LiDAR (ms)</th><th colspan="3">MPC solver (ms)</th><th rowspan="2">APF d₀ (m)</th><th colspan="3">Succ. / Dev. / Coll.</th><th colspan="3">Lateral RMSE, Succ. / Dev. (m)</th></tr>
+<tr><th>Split</th><th>Mono</th><th>APF</th><th>Split</th><th>Mono</th><th>APF</th><th>Split</th><th>Mono</th><th>APF</th></tr></thead><tbody>`
+ + SC.map((s,i) => `<tr class="${i===7?'hl':''}"><td>${s[0]}</td><td>${s[1]}</td><td>${s[2]}</td><td>${s[3]}</td><td class="sp">${s[4]}</td><td>${s[5]}</td><td>${s[6]}</td><td>${s[7]}</td><td class="sp">${f3(s[8])}</td><td>${f3(s[9])}</td><td>${f3(s[10])}</td><td class="sp">${s[11]}</td><td>${s[12]}</td><td>${s[13]}</td></tr>`).join('') + '</tbody>';
+
+// BibTeX copy
+$('#copyBib').onclick = () => { const t = $('#bib').innerText.replace(/^Copy\s*/, ''); navigator.clipboard.writeText(t.trim()).then(() => { $('#copyBib').textContent = 'Copied'; setTimeout(() => $('#copyBib').textContent = 'Copy', 1600); }); };
+
+// math + widgets after fonts/katex load
+function initMath(){ if (window.renderMathInElement) renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}], throwOnError:false}); }
+addEventListener('load', () => { initMath(); drawA(); drawB(); });
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { drawA(); drawB(); }, 120); });
+if (document.fonts) document.fonts.ready.then(() => { drawA(); drawB(); });
+</script>
+</body>
+</html>
